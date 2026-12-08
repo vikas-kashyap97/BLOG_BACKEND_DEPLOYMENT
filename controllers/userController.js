@@ -9,6 +9,9 @@ export const register = catchAsyncErrors(async (req, res, next) => {
     return next(new ErrorHandler("User Avatar Required!", 400));
   }
   const { avatar } = req.files;
+  if (!avatar) {
+    return next(new ErrorHandler("User Avatar Required!", 400));
+  }
   const allowedFormats = ["image/png", "image/jpeg", "image/webp"];
   if (!allowedFormats.includes(avatar.mimetype)) {
     return next(
@@ -41,8 +44,10 @@ export const register = catchAsyncErrors(async (req, res, next) => {
   if (!cloudinaryResponse || cloudinaryResponse.error) {
     console.error(
       "Cloudinary error:",
-      cloudinaryResponse.error || "Unknown cloudinary error!"
+      (cloudinaryResponse && cloudinaryResponse.error) ||
+        "Unknown cloudinary error!"
     );
+    return next(new ErrorHandler("Failed to upload avatar to cloudinary!", 500));
   }
 
   user = await User.create({
@@ -105,7 +110,10 @@ export const getMyProfile = catchAsyncErrors((req, res, next) => {
 });
 
 export const getAllAuthors = catchAsyncErrors(async (req, res, next) => {
-  const authors = await User.find({ role: "Author" });
+  // Only expose public profile fields (no email / phone) on this public route.
+  const authors = await User.find({ role: "Author" }).select(
+    "name avatar role education createdOn"
+  );
   res.status(200).json({
     success: true,
     authors,

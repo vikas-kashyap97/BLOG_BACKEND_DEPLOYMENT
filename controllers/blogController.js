@@ -3,6 +3,20 @@ import ErrorHandler from "../middlewares/error.js";
 import { Blog } from "../models/blogSchema.js";
 import cloudinary from "cloudinary";
 
+const isOwner = (blog, user) =>
+  blog.createdBy && user && blog.createdBy.toString() === user._id.toString();
+
+// Optional paragraph fields: an empty string from the form means "remove it".
+// Saving "" would fail the minLength validators, so these are $unset instead.
+const OPTIONAL_TEXT_FIELDS = [
+  "paraOneTitle",
+  "paraOneDescription",
+  "paraTwoTitle",
+  "paraTwoDescription",
+  "paraThreeTitle",
+  "paraThreeDescription",
+];
+
 export const blogPost = catchAsyncErrors(async (req, res, next) => {
   if (!req.files || Object.keys(req.files).length === 0) {
     return next(new ErrorHandler("Blog Main Image Is Mandatory!", 400));
@@ -126,7 +140,26 @@ export const deleteBlog = catchAsyncErrors(async (req, res, next) => {
   if (!blog) {
     return next(new ErrorHandler("Blog not found!", 404));
   }
+  if (!isOwner(blog, req.user)) {
+    return next(new ErrorHandler("You can only delete your own blogs!", 403));
+  }
   await blog.deleteOne();
+  // Best-effort cleanup of the blog's images; never fail the request because of it.
+  const imageIds = [
+    blog.mainImage,
+    blog.paraOneImage,
+    blog.paraTwoImage,
+    blog.paraThreeImage,
+  ]
+    .map((img) => img && img.public_id)
+    .filter(Boolean);
+  await Promise.all(
+    imageIds.map((publicId) =>
+      cloudinary.uploader.destroy(publicId).catch((err) => {
+        console.error("Cloudinary destroy failed:", err && err.message);
+      })
+    )
+  );
   res.status(200).json({
     success: true,
     message: "Blog deleted!",
@@ -144,7 +177,8 @@ export const getAllBlogs = catchAsyncErrors(async (req, res, next) => {
 export const getSingleBlog = catchAsyncErrors(async (req, res, next) => {
   const { id } = req.params;
   const blog = await Blog.findById(id);
-  if (!blog) {
+  // Unpublished (draft) blogs are only visible to their author.
+  if (!blog || (!blog.published && !isOwner(blog, req.user))) {
     return next(new ErrorHandler("Blog not found!", 404));
   }
   res.status(200).json({
@@ -168,6 +202,9 @@ export const updateBlog = catchAsyncErrors(async (req, res, next) => {
   if (!blog) {
     return next(new ErrorHandler("Blog not found!", 404));
   }
+  if (!isOwner(blog, req.user)) {
+    return next(new ErrorHandler("You can only update your own blogs!", 403));
+  }
   const newBlogData = {
     title: req.body.title,
     intro: req.body.intro,
@@ -180,6 +217,13 @@ export const updateBlog = catchAsyncErrors(async (req, res, next) => {
     paraThreeDescription: req.body.paraThreeDescription,
     published: req.body.published,
   };
+  const fieldsToUnset = {};
+  OPTIONAL_TEXT_FIELDS.forEach((field) => {
+    if (typeof newBlogData[field] === "string" && newBlogData[field].trim() === "") {
+      delete newBlogData[field];
+      fieldsToUnset[field] = "";
+    }
+  });
   if (req.files) {
     const { mainImage, paraOneImage, paraTwoImage, paraThreeImage } = req.files;
     const allowedFormats = ["image/png", "image/jpeg", "image/webp"];
@@ -197,11 +241,12 @@ export const updateBlog = catchAsyncErrors(async (req, res, next) => {
       );
     }
     if (req.files && mainImage) {
-      const blogMainImageId = blog.mainImage.public_id;
-      await cloudinary.uploader.destroy(blogMainImageId);
       const newBlogMainImage = await cloudinary.uploader.upload(
         mainImage.tempFilePath
       );
+      if (blog.mainImage && blog.mainImage.public_id) {
+        await cloudinary.uploader.destroy(blog.mainImage.public_id);
+      }
       newBlogData.mainImage = {
         public_id: newBlogMainImage.public_id,
         url: newBlogMainImage.secure_url,
@@ -247,6 +292,9 @@ export const updateBlog = catchAsyncErrors(async (req, res, next) => {
         url: newBlogParaThreeImage.secure_url,
       };
     }
+  }
+  if (Object.keys(fieldsToUnset).length > 0) {
+    newBlogData.$unset = fieldsToUnset;
   }
   blog = await Blog.findByIdAndUpdate(id, newBlogData, {
     new: true,
