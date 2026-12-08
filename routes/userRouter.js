@@ -6,7 +6,8 @@ import { isAuthenticated, isAuthorized } from "../middlewares/auth.js"
 
   router.post("/register", register);
   router.post("/login", login);
-  router.get("/logout", isAuthenticated, logout);
+  // No auth required: logging out must also work with an expired/invalid cookie.
+  router.get("/logout", logout);
   router.get("/mypro", isAuthenticated, getMyProfile);
   router.get("/authors", getAllAuthors);
   router.post("/subscribe", subscribeNewsletter);
