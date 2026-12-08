@@ -7,11 +7,17 @@ import jwt from "jsonwebtoken";
 export const isAuthenticated = catchAsyncErrors(async (req, res, next) => {
   const { token } = req.cookies;
   if (!token) {
-    return next(new ErrorHandler("User is not authenticated!", 400));
+    return next(new ErrorHandler("User is not authenticated!", 401));
   }
   const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
 
-  req.user = await User.findById(decoded.id);
+  const user = await User.findById(decoded.id);
+  if (!user) {
+    return next(
+      new ErrorHandler("User no longer exists, please login again!", 401)
+    );
+  }
+  req.user = user;
 
   next();
 });
@@ -19,10 +25,11 @@ export const isAuthenticated = catchAsyncErrors(async (req, res, next) => {
 //AUTHORIZATION
 export const isAuthorized = (...roles) => {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
+    if (!req.user || !roles.includes(req.user.role)) {
       return next(
         new ErrorHandler(
-          `User with this role(${req.user.role}) not allowed to access this resource`
+          `User with this role(${req.user && req.user.role}) not allowed to access this resource`,
+          403
         )
       );
     }
