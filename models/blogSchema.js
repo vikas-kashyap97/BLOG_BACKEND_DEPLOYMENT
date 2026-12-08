@@ -5,7 +5,7 @@ const blogSchema = new mongoose.Schema({
       type: String,
       required: true,
       minLength: [10, "Blog title must contain at least 10 character!"],
-      maxLength: [40, "Password cannot exceed 40 character!"],
+      maxLength: [40, "Blog title cannot exceed 40 character!"],
     },
     mainImage: {
       public_id: {
@@ -37,7 +37,7 @@ const blogSchema = new mongoose.Schema({
     },
     paraOneTitle: {
       type: String,
-      minLength: [50, "Blog title must contain at least 50 characters!"],
+      minLength: [5, "Paragraph title must contain at least 5 characters!"],
     },
     paraTwoImage: {
         public_id: {
@@ -54,7 +54,7 @@ const blogSchema = new mongoose.Schema({
       },
       paraTwoTitle: {
         type: String,
-        minLength: [50, "Blog title must contain at least 50 characters!"],
+        minLength: [5, "Paragraph title must contain at least 5 characters!"],
       },
       paraThreeImage: {
         public_id: {
@@ -71,7 +71,7 @@ const blogSchema = new mongoose.Schema({
       },
       paraThreeTitle: {
         type: String,
-        minLength: [50, "Blog title must contain at least 50 characters!"],
+        minLength: [5, "Paragraph title must contain at least 5 characters!"],
       },
     category: {
       type: String,
