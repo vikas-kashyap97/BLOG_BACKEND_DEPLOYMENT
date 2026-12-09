@@ -3,9 +3,21 @@ import { User } from "../models/userSchema.js";
 import ErrorHandler from "../middlewares/error.js";
 import jwt from "jsonwebtoken";
 
+// The login token comes from the "token" cookie or, when the browser blocks
+// third-party cookies (the frontend is on another domain), from an
+// "Authorization: Bearer <token>" header sent by the frontend.
+const getToken = (req) => {
+  const header = req.headers.authorization || "";
+  if (header.startsWith("Bearer ")) {
+    const bearer = header.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  return req.cookies?.token;
+};
+
 //AUTHENTICATION
 export const isAuthenticated = catchAsyncErrors(async (req, res, next) => {
-  const { token } = req.cookies;
+  const token = getToken(req);
   if (!token) {
     return next(new ErrorHandler("User is not authenticated!", 401));
   }
@@ -38,11 +50,11 @@ export const isAuthorized = (...roles) => {
 };
 
 //OPTIONAL AUTHENTICATION
-// Sets req.user when a valid login cookie is present, but lets visitors without
+// Sets req.user when a valid login token is present, but lets visitors without
 // one (or with an expired one) through. Used for public pages that show extra
 // content to the owner, such as a blog author's own drafts.
 export const optionalAuth = async (req, res, next) => {
-  const { token } = req.cookies;
+  const token = getToken(req);
   if (!token) return next();
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
