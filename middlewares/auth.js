@@ -36,3 +36,20 @@ export const isAuthorized = (...roles) => {
     next();
   };
 };
+
+//OPTIONAL AUTHENTICATION
+// Sets req.user when a valid login cookie is present, but lets visitors without
+// one (or with an expired one) through. Used for public pages that show extra
+// content to the owner, such as a blog author's own drafts.
+export const optionalAuth = async (req, res, next) => {
+  const { token } = req.cookies;
+  if (!token) return next();
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
+    const user = await User.findById(decoded.id);
+    if (user) req.user = user;
+  } catch (error) {
+    // Invalid or expired token: treat the visitor as logged out.
+  }
+  next();
+};
